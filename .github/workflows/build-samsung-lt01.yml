@@ -53,9 +53,17 @@ jobs:
           shared-key: armv7-skia
           save-if: false
       - name: Build
+        env:
+          CHEIP_ARM_CPU: cortex-a9
+          CHEIP_ARM_FPU: neon-vfpv3
+          CHEIP_RUSTFLAGS: "-C target-feature=-crt-static -C target-cpu=cortex-a9"
         run: sh scripts/cross-shell.sh sysroot cheip-shell-armv7 strip
       - name: Store apps that run as their own program
         continue-on-error: true
+        env:
+          CHEIP_ARM_CPU: cortex-a9
+          CHEIP_ARM_FPU: neon-vfpv3
+          CHEIP_RUSTFLAGS: "-C target-feature=-crt-static -C target-cpu=cortex-a9"
         run: sh scripts/cross-app.sh sysroot calc cheip-calc-armv7
       - uses: actions/upload-artifact@v4
         with:
