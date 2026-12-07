@@ -1,0 +1,29 @@
+{
+  "name": "Samsung Galaxy Tab 3 8.0 WiFi",
+  "codename": "samsung-lt01",
+  "arch": "armv7",
+  "pmos_device": "samsung-lt01",
+  "status": "port",
+  "maintainer": "mrc04d",
+  "works": [
+    "display",
+    "touch",
+    "usb",
+    "wifi",
+    "bluetooth",
+    "audio",
+    "battery",
+    "charging",
+    "gpu",
+    "sensors",
+    "backlight"
+  ],
+  "missing": [
+    "camera",
+    "suspend",
+    "gps",
+    "modem"
+  ],
+  "install": "emmc",
+  "notes": "Exynos 4212 (smdk4x12), Mali-400MP4, BCM4334 SDIO WiFi and Bluetooth, MELFAS MMS114 touchscreen, 800x1280 panel, 1.5 GB RAM (about 1 GB usable in mainline). Kernel is the stock pmaports linux-postmarketos-exynos4 with the appended exynos4212-tab3-wifi8 DTB; there is no lk2nd or fastboot on this Samsung, the stock bootloader starts the boot image in the BOOT slice directly. Plain Nura boots to login and SSH over USB (verified 2026-12-07, including a normal reboot). Two image fixes are needed until they land upstream: the GPT backup header must be relocated to the end of USERDATA or the kernel does not create the inner loop partitions, and the root filesystem must be rebuilt with mkfs -d because the pmbootstrap image copy loses /usr/bin and other top level entries. Both are handled by the install steps and rebuild-image.sh in this folder. Plymouth crashes on this kernel (cosmetic, console login unaffected). The automatic root resize at first boot did not happen in testing; resize manually after first login (see README). WiFi device enumerates and loads firmware; association is not yet tested."
+}

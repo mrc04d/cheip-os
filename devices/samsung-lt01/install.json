@@ -1,0 +1,66 @@
+{
+  "_": "Install steps for the Samsung Galaxy Tab 3 8.0 WiFi (SM-T310, samsung-lt01). Android is replaced: boot image to BOOT, system image to USERDATA, both from TWRP over ADB, then the GPT backup table is moved to the end of USERDATA so the kernel finds the inner partitions at boot.",
+  "methods": {
+    "emmc": {
+      "name": {
+        "en": "Install to the internal memory (TWRP)"
+      },
+      "summary": {
+        "en": "Replaces Android. TWRP writes the boot image and the system disk image, then two small GPT writes at the end of USERDATA make the inner boot and root partitions visible at boot."
+      },
+      "requirements": {
+        "en": [
+          "Galaxy Tab 3 8.0 WiFi SM-T310 only (not the SM-T311 3G or SM-T315 LTE variants)",
+          "TWRP recovery already installed",
+          "A USB data cable and adb on the computer",
+          "A backup first: everything on the tablet is erased, and the EFS slice must be saved in step 1"
+        ]
+      },
+      "steps": [
+        {
+          "title": {
+            "en": "Start TWRP and save the EFS slice"
+          },
+          "body": {
+            "en": "With the tablet off, hold Volume Up + Home + Power until TWRP appears, and plug in USB. Save the EFS slice on the computer before anything else: adb shell dd if=/dev/block/platform/dw_mmc/by-name/EFS of=/tmp/efs.img, then adb pull /tmp/efs.img . It holds the tablet's radio calibration data. Keep that file with your backup."
+          }
+        },
+        {
+          "title": {
+            "en": "Write the boot image to BOOT"
+          },
+          "body": {
+            "en": "adb push boot.img /tmp/ then adb shell: dd if=/tmp/boot.img of=/dev/block/platform/dw_mmc/by-name/BOOT bs=4096 conv=fsync, then sync. The copy must report the full boot.img size in bytes, and always less than 8388608, the size of the BOOT slice."
+          }
+        },
+        {
+          "title": {
+            "en": "Write the system image to USERDATA"
+          },
+          "body": {
+            "en": "From the computer: cat samsung-lt01-raw.img | adb shell -T \"dd of=/dev/block/platform/dw_mmc/by-name/USERDATA bs=4M conv=fsync\", then adb shell sync. This takes about two minutes and erases Android's data slice. The byte count copied must match the image size exactly."
+          }
+        },
+        {
+          "title": {
+            "en": "Move the GPT backup table to the end of USERDATA"
+          },
+          "body": {
+            "en": "adb push backup33.bin head1024.bin /tmp/ then adb shell: dd if=/tmp/backup33.bin of=/dev/block/platform/dw_mmc/by-name/USERDATA bs=512 seek=25026527 conv=fsync && dd if=/tmp/head1024.bin of=/dev/block/platform/dw_mmc/by-name/USERDATA bs=512 count=2 conv=fsync && sync. Without these two small writes the kernel does not create the inner partitions and the boot stops in the rescue shell."
+          }
+        },
+        {
+          "title": {
+            "en": "Reboot to the system"
+          },
+          "body": {
+            "en": "In TWRP tap Reboot, then System. The first boot can take a minute. Log in over USB SSH as user cheip with the test password from the release notes, or on the tablet screen with a keyboard attached. After first login, grow the root filesystem to fill USERDATA: sudo parted -s /dev/loop0 resizepart 2 100%, sudo partprobe /dev/loop0, sudo resize2fs /dev/loop0p2, then df -h / should show about 11 GB."
+          }
+        }
+      ],
+      "revert": {
+        "en": "Start TWRP (Volume Up + Home + Power) and restore your partition backup, or flash the stock SM-T310 firmware in Download mode with Odin or Heimdall. The EFS slice saved in step 1 must be put back before stock firmware, together with the original BOOT and SYSTEM slices from your backup."
+      }
+    }
+  }
+}
