@@ -501,6 +501,17 @@ component HeroItem inherits Rectangle {
     // narrow (small screen): a short value alone, never a cut text
     property <bool> narrow: root.width < 150px;
     property <bool> show-sub: root.sub != "" && !root.narrow;
+    // tapping the reading opens its app (the hero tap around it opens Clock)
+    TouchArea {
+        clicked => {
+            if (Shell.edit-mode) { Sys.hero-sheet = true; }
+            else if (root.kind == "weather") { Shell.open-app("weather", self.absolute-position.x, self.absolute-position.y, 56px); }
+            else if (root.kind == "alarm") { Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
+            else if (root.kind == "calendar") { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
+            else if (root.kind == "music") { Shell.open-app(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y, 56px); }
+            else { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
+        }
+    }
     property <string> short: root.kind == "weather" ? (Weather.temp != "" ? Weather.temp : "--")
         : root.kind == "alarm" ? (Clock.next-alarm != "" ? Clock.next-alarm : "Off")
         : root.kind == "ram" ? round(root.frac * 100) + "%"
@@ -1143,6 +1154,9 @@ export component HomeScreen inherits Rectangle {
             animate transform-scale { duration: 140ms; easing: Theme.ease; }
             HeroWidget { width: parent.width; height: parent.height; }
             ht := TouchArea {
+                // only the clock column: the reading chips on the right
+                // take their own taps (see HeroItem)
+                width: parent.width * (Sys.hero-size == 0 ? 0.4 : Sys.hero-size == 2 ? 0.52 : 0.46);
                 property <bool> long: false;
                 // a sideways swipe over the widget turns the page, like on the icons
                 property <bool> slid: false;
