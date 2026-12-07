@@ -44,6 +44,12 @@ mkdir -p "$WORK/root-staging/dev" "$WORK/root-staging/proc" \
 chmod 1777 "$WORK/root-staging/tmp"
 rm -f "$WORK/root-staging/usr/bin/qemu-arm-static"
 
+# BCM4334: disable firmware 4-way handshake offload (FWSUP + SAE) or
+# wpa_supplicant >= 2.11 waits forever for a port-authorized event
+# that upstream brcmfmac never sends (looks like "wrong password").
+mkdir -p "$WORK/root-staging/etc/modprobe.d"
+cp "$(dirname "$0")/files/brcmfmac-lt01.conf" "$WORK/root-staging/etc/modprobe.d/brcmfmac.conf"
+
 # SSH key for the first user, if one is configured
 mkdir -p "$WORK/root-staging/home/user/.ssh"
 chmod 700 "$WORK/root-staging/home/user/.ssh"
