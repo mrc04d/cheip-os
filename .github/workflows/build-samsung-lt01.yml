@@ -208,7 +208,7 @@ jobs:
           # The pmbootstrap image copy loses /usr/bin and other top level
           # entries on current edge (see devices/samsung-lt01/README.md),
           # so rebuild both inner filesystems deterministically.
-          sudo PMB_WORK="$WORK" SSH_PUBKEY=/nonexistent bash devices/samsung-lt01/rebuild-image.sh dist/samsung-lt01-raw-rebuilt.img
+          sudo PMB_WORK="$WORK" SSH_PUBKEY=/nonexistent bash devices/samsung-lt01/rebuild-image.sh dist/samsung-lt01-raw-rebuilt.img dist/samsung-lt01-raw-pmbootstrap.img
           mv dist/samsung-lt01-raw-rebuilt.img dist/samsung-lt01-raw.img
           rm -f dist/samsung-lt01-raw-pmbootstrap.img dist/samsung-lt01-raw-rebuilt.img.sha256
           # Relocate the GPT backup header to the end of USERDATA and
