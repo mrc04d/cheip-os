@@ -20,7 +20,11 @@
 #   file; the install steps relocate it to the end of USERDATA.
 set -euo pipefail
 
-PMB_WORK="${PMB_WORK:-$HOME/.local/var/pmbootstrap}"
+USER_HOME="$HOME"
+if [ -n "${SUDO_USER:-}" ]; then
+  USER_HOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+fi
+PMB_WORK="${PMB_WORK:-$USER_HOME/.local/var/pmbootstrap}"
 SRC="$PMB_WORK/chroot_rootfs_samsung-lt01"
 WORK="${TMPDIR:-/tmp}/lt01-rebuild-work"
 RAW="${1:-/tmp/opencode/samsung-lt01-raw-rebuilt.img}"
@@ -43,7 +47,7 @@ rm -f "$WORK/root-staging/usr/bin/qemu-arm-static"
 # SSH key for the first user, if one is configured
 mkdir -p "$WORK/root-staging/home/user/.ssh"
 chmod 700 "$WORK/root-staging/home/user/.ssh"
-SSH_PUBKEY="${SSH_PUBKEY:-/home/matt/.ssh/id_ed25519.pub}"
+SSH_PUBKEY="${SSH_PUBKEY:-$USER_HOME/.ssh/id_ed25519.pub}"
 if [ -f "$SSH_PUBKEY" ]; then
   cp "$SSH_PUBKEY" "$WORK/root-staging/home/user/.ssh/authorized_keys"
   chmod 600 "$WORK/root-staging/home/user/.ssh/authorized_keys"
@@ -87,6 +91,11 @@ P2_SECTORS=$GEN_P2_SECTORS
 if [ "$REQ_SECTORS" -gt "$P2_SECTORS" ]; then
   P2_SECTORS=$REQ_SECTORS
 fi
+# mkfs -d needs more headroom than the live copy pmbootstrap sized the
+# generated partition for (journal and inode table overhead differ), so
+# always add 5% plus 64 MiB, aligned up to 2048 sectors.
+P2_SECTORS=$(( P2_SECTORS + P2_SECTORS / 20 + 131072 ))
+P2_SECTORS=$(( (P2_SECTORS + 2047) / 2048 * 2048 ))
 P2_END=$(( P2_START + P2_SECTORS - 1 ))
 P2_BYTES=$(( P2_SECTORS * 512 ))
 TOTAL_BYTES=$(( (P2_END + 1 + 2048) * 512 ))
