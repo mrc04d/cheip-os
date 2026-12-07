@@ -479,7 +479,19 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         }
                     }
 
-                    if let Some(text) = map_key_sym(sym) {
+                    // Cheip OS: hardware navigation keys. HOMEPAGE/HOME and
+                    // BACK have no Slint key text via xkb (dropped below), and
+                    // MENU/APPSELECT/volume keys get sentinel private-use
+                    // chars that the shell maps back to nav actions.
+                    let forced_text: Option<SharedString> = match key_event.key() {
+                        102 | 172 => Some("\u{F729}".into()),
+                        158 => Some("\u{001B}".into()),
+                        139 | 187 => Some("\u{E001}".into()),
+                        115 => Some("\u{E002}".into()),
+                        114 => Some("\u{E003}".into()),
+                        _ => None,
+                    };
+                    if let Some(text) = forced_text.or_else(|| map_key_sym(sym)) {
                         let event = match state {
                             KeyState::Pressed => WindowEvent::KeyPressed { text },
                             KeyState::Released => WindowEvent::KeyReleased { text },

@@ -150,6 +150,28 @@ export component AppWindow inherits Window {
     cache-rendering-hint: Shell.rotating;
     animate transform-rotation { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
     animate transform-scale { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
+    // Hardware navigation keys: HOME/HOMEPAGE go home, BACK acts as Escape
+    // (one step back), MENU/APPSELECT toggle the switcher (backend sentinel
+    // U+E001, plus plain ContextMenu from external keyboards), volume keys
+    // adjust the volume (backend sentinels U+E002/U+E003). Capture phase so
+    // the keys work even while a text field has focus.
+    forward-focus: navscope;
+    navscope := FocusScope {
+        width: root.width; height: root.height;
+        capture-key-pressed(event) => {
+            if (!root.unlocked) { reject }
+            else if (event.text == "\u{F729}") { navscope.go-home(); accept }
+            else if (event.text == "\u{001B}") { navscope.go-back(); accept }
+            else if (event.text == "\u{E001}" || event.text == "\u{F735}") {
+                Shell.controls-open = false;
+                if (Shell.screen == ScreenId.switcher) { Shell.screen = ScreenId.home; }
+                else { navscope.into-switcher(); }
+                accept
+            }
+            else if (event.text == "\u{E002}") { Shell.volume-step(1); accept }
+            else if (event.text == "\u{E003}") { Shell.volume-step(-1); accept }
+            else { reject }
+        }
     home := HomeScreen {
         width: root.width; height: root.height; inset: root.bottom-h; inset-r: root.side-w;
         shown: Shell.screen == ScreenId.home && !Shell.app-open;
@@ -357,6 +379,16 @@ export component AppWindow inherits Window {
         }
     }
 
+    // Home key: every sheet and popup over the home or an app goes too
+    function go-home() {
+        Shell.controls-open = false;
+        AppOpts.open = false; Shell.widget-picker = false; Sys.hero-sheet = false; Sys.w-style-sheet = false; Shell.folder-open = false; DetoxG.picking = false; WebG.home-sheet = false; if (Pick.open) { Pick.cancel(); } WebG.menu-open = false; WebG.tabs-open = false; WebG.editing = false; Shell.volume-hud = false;
+        Shell.close-app();
+        Shell.searching = false;
+        Shell.edit-mode = false;
+        Shell.screen = ScreenId.home;
+    }
+
     // The open app shrinks into the first switcher card (the most recent app)
     function into-switcher() {
         if (Shell.app-open) {
@@ -410,13 +442,13 @@ export component AppWindow inherits Window {
     if root.unlocked && !root.kb-open && !Sys.nav-buttons: TouchArea {
         x: 0; width: 18px; y: 60px; height: root.height - 120px;
         pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) { rotwrap.go-back(); }
+            if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) { navscope.go-back(); }
         }
     }
     if root.unlocked && !root.kb-open && !Sys.nav-buttons: TouchArea {
         x: root.width - 18px; width: 18px; y: 60px; height: root.height - 120px;
         pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) { rotwrap.go-back(); }
+            if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) { navscope.go-back(); }
         }
     }
 
@@ -468,7 +500,7 @@ export component AppWindow inherits Window {
                         // nothing: the window glides back to full screen
                     } else if (d > parent.recents-d && parent.vy < 1.2) {
                         Shell.controls-open = false;
-                        rotwrap.into-switcher();
+                        navscope.into-switcher();
                     } else if (d > 40px || fling) {
                         Shell.controls-open = false;
                         // an app's info page over the home goes too
@@ -500,26 +532,18 @@ export component AppWindow inherits Window {
                 tap => {
                     Shell.controls-open = false;
                     if (Shell.screen == ScreenId.switcher) { Shell.screen = ScreenId.home; }
-                    else { rotwrap.into-switcher(); }
+                    else { navscope.into-switcher(); }
                 }
             }
             NavKey {
                 kind: 1; height: 56px;
                 tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
-                tap => {
-                    Shell.controls-open = false;
-                    // home: every sheet and popup over the home or an app goes too
-                    AppOpts.open = false; Shell.widget-picker = false; Sys.hero-sheet = false; Sys.w-style-sheet = false; Shell.folder-open = false; DetoxG.picking = false; WebG.home-sheet = false; if (Pick.open) { Pick.cancel(); } WebG.menu-open = false; WebG.tabs-open = false; WebG.editing = false; Shell.volume-hud = false;
-                    Shell.close-app();
-                    Shell.searching = false;
-                    Shell.edit-mode = false;
-                    Shell.screen = ScreenId.home;
-                }
+                tap => { navscope.go-home(); }
             }
             NavKey {
                 kind: 0; height: 56px;
                 tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
-                tap => { rotwrap.go-back(); }
+                tap => { navscope.go-back(); }
             }
         }
     }
@@ -535,21 +559,13 @@ export component AppWindow inherits Window {
                 fixed: root.land;
                 kind: 0;
                 tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
-                tap => { rotwrap.go-back(); }
+                tap => { navscope.go-back(); }
             }
             NavKey {
                 fixed: root.land;
                 kind: 1;
                 tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
-                tap => {
-                    Shell.controls-open = false;
-                    // home: every sheet and popup over the home or an app goes too
-                    AppOpts.open = false; Shell.widget-picker = false; Sys.hero-sheet = false; Sys.w-style-sheet = false; Shell.folder-open = false; DetoxG.picking = false; WebG.home-sheet = false; if (Pick.open) { Pick.cancel(); } WebG.menu-open = false; WebG.tabs-open = false; WebG.editing = false; Shell.volume-hud = false;
-                    Shell.close-app();
-                    Shell.searching = false;
-                    Shell.edit-mode = false;
-                    Shell.screen = ScreenId.home;
-                }
+                tap => { navscope.go-home(); }
             }
             NavKey {
                 fixed: root.land;
@@ -558,7 +574,7 @@ export component AppWindow inherits Window {
                 tap => {
                     Shell.controls-open = false;
                     if (Shell.screen == ScreenId.switcher) { Shell.screen = ScreenId.home; }
-                    else { rotwrap.into-switcher(); }
+                    else { navscope.into-switcher(); }
                 }
             }
         }
@@ -896,6 +912,7 @@ export component AppWindow inherits Window {
     if Sys.night-alpha > 0.001 && !Shell.capturing: Rectangle {
         background: #ffa64d.with-alpha(Sys.night-alpha);
         animate background { duration: 1200ms; easing: Theme.ease; }
+    }
     }
     }
 }
