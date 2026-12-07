@@ -71,7 +71,8 @@ By hand, from TWRP over ADB, exactly as `install.json` describes:
    and `adb pull /tmp/efs.img .`
 2. `adb push boot.img /tmp/`, then write it to BOOT with `dd`
    (`bs=4096 conv=fsync`, then `sync`). It must stay under 8 MiB.
-3. Stream the system image to USERDATA:
+3. Decompress the release asset first (`xz -dk samsung-lt01-raw.img.xz`),
+   then stream the system image to USERDATA:
    `cat samsung-lt01-raw.img | adb shell -T "dd of=/dev/block/platform/dw_mmc/by-name/USERDATA bs=4M conv=fsync"`,
    then `sync`. Byte counts must match the file sizes exactly.
 4. Write the GPT pieces: `backup33.bin` at sector 25026527, then

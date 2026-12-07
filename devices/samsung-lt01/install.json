@@ -38,7 +38,7 @@
             "en": "Write the system image to USERDATA"
           },
           "body": {
-            "en": "From the computer: cat samsung-lt01-raw.img | adb shell -T \"dd of=/dev/block/platform/dw_mmc/by-name/USERDATA bs=4M conv=fsync\", then adb shell sync. This takes about two minutes and erases Android's data slice. The byte count copied must match the image size exactly."
+            "en": "On the computer, decompress the release asset first: xz -dk samsung-lt01-raw.img.xz. Then, from the computer: cat samsung-lt01-raw.img | adb shell -T \"dd of=/dev/block/platform/dw_mmc/by-name/USERDATA bs=4M conv=fsync\", then adb shell sync. This takes about two minutes and erases Android's data slice. The byte count copied must match the decompressed image size exactly."
           }
         },
         {

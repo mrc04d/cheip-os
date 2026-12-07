@@ -220,7 +220,8 @@ jobs:
           head -c 1024 dist/samsung-lt01-expanded.img > dist/head1024.bin
           tail -c 16896 dist/samsung-lt01-expanded.img > dist/backup33.bin
           rm dist/samsung-lt01-expanded.img
-          (cd dist && sha256sum boot.img samsung-lt01-raw.img head1024.bin backup33.bin > SHA256SUMS.txt)
+          xz -T0 -6 -c dist/samsung-lt01-raw.img > dist/samsung-lt01-raw.img.xz
+          (cd dist && sha256sum boot.img samsung-lt01-raw.img samsung-lt01-raw.img.xz head1024.bin backup33.bin > SHA256SUMS.txt)
           ls -lh dist/
 
       - uses: actions/upload-artifact@v4
@@ -238,12 +239,12 @@ jobs:
           body: |
             Unofficial Cheip OS test build for the Samsung Galaxy Tab 3 8.0 WiFi (SM-T310, samsung-lt01), built by this fork's GitHub Actions. Not an official Cheip OS release, and updates from this build are not signed with the official key.
 
-            Install with TWRP following `devices/samsung-lt01/install.json` in this repo: save EFS, write `boot.img` to BOOT, stream `samsung-lt01-raw.img` to USERDATA, write `backup33.bin` then `head1024.bin`, sync, reboot. Everything on the tablet is erased.
+            Install with TWRP following `devices/samsung-lt01/install.json` in this repo: save EFS, write `boot.img` to BOOT, decompress `samsung-lt01-raw.img.xz` with xz -dk and stream `samsung-lt01-raw.img` to USERDATA, write `backup33.bin` then `head1024.bin`, sync, reboot. Everything on the tablet is erased.
 
             Test login over USB SSH: user `cheip`, password `147147` (change it after first login). After first login, grow the root filesystem as described in the device README.
           files: |
             dist/boot.img
-            dist/samsung-lt01-raw.img
+            dist/samsung-lt01-raw.img.xz
             dist/head1024.bin
             dist/backup33.bin
             dist/SHA256SUMS.txt
