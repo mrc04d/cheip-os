@@ -1,0 +1,249 @@
+name: Build samsung-lt01 (unofficial, fork only)
+
+# Test builds of Cheip OS for the Samsung Galaxy Tab 3 8.0 WiFi
+# (samsung-lt01, Exynos 4212), for the maintainer's fork only.
+# Adapted from the upstream release workflow: cross-built shell,
+# pmbootstrap image with the cheip UI, then a deterministic rebuild
+# of the inner filesystems (see devices/samsung-lt01/rebuild-image.sh)
+# and the GPT relocation pieces the install needs.
+# Until the fork gets its own signing key secret, packages are signed
+# with a throwaway key generated in the runner. These builds are
+# unofficial and cannot update official installs, or the other way round.
+
+on:
+  push:
+    branches: [port-samsung-lt01]
+    paths:
+      - "devices/samsung-lt01/**"
+      - ".github/workflows/build-samsung-lt01.yml"
+      - "packaging/**"
+      - "shell/**"
+      - "scripts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-samsung-lt01
+  cancel-in-progress: false
+
+jobs:
+  shell:
+    # Cross-compiled here with the Skia renderer, like upstream releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          VER="${VER#v}"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+      - name: Alpine edge armv7 sysroot
+        run: sh scripts/cross-sysroot.sh "$PWD/sysroot"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-musleabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            shell
+            apps/calc
+          shared-key: armv7-skia
+          save-if: false
+      - name: Build
+        run: sh scripts/cross-shell.sh sysroot cheip-shell-armv7 strip
+      - name: Store apps that run as their own program
+        continue-on-error: true
+        run: sh scripts/cross-app.sh sysroot calc cheip-calc-armv7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shell-armv7
+          path: |
+            cheip-shell-armv7
+            cheip-calc-armv7
+          if-no-files-found: warn
+
+  image:
+    needs: [shell]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: shell-armv7
+          path: prebuilt/
+
+      - name: Version
+        run: |
+          VER="$(tr -d ' \n' < RELEASE)"
+          VER="${VER#v}"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" shell/Cargo.toml
+          sed -i "s/^pkgver=.*/pkgver=$VER/" packaging/cheip-shell/APKBUILD packaging/postmarketos-ui-cheip/APKBUILD
+          test -f keys/cheip-os.rsa.pub || { echo "Missing keys/cheip-os.rsa.pub"; exit 1; }
+
+      - name: Local version commit (for git archive)
+        run: |
+          (cd shell && cargo metadata --format-version 1 > /dev/null) || true
+          chmod 755 prebuilt/cheip-shell-armv7 && git add -f prebuilt/cheip-shell-armv7
+          if [ -f prebuilt/cheip-calc-armv7 ]; then chmod 755 prebuilt/cheip-calc-armv7 && git add -f prebuilt/cheip-calc-armv7; fi
+          git -c user.name=ci -c user.email=ci@cheipstudio.org commit -qam "lt01 build $VER" || true
+
+      - name: Install pmbootstrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git openssl python3 kpartx
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$HOME/pmbootstrap/pmbootstrap.py" "$HOME/.local/bin/pmbootstrap"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sudo modprobe loop || true
+
+      - name: Configure pmbootstrap
+        run: |
+          yes "" | pmbootstrap init || true
+          pmbootstrap config device samsung-lt01
+          pmbootstrap config kernel wifi
+          pmbootstrap config user cheip
+          pmbootstrap config hostname cheip-os
+          pmbootstrap config timezone Europe/Rome
+          pmbootstrap config locale it_IT.UTF-8
+          WORK="$(pmbootstrap config work)"
+          echo "WORK=$WORK" >> "$GITHUB_ENV"
+          echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.WORK }}/cache_ccache_x86_64
+            ${{ env.WORK }}/cache_ccache_armv7
+          key: ccache-lt01-${{ github.run_id }}
+          restore-keys: ccache-lt01-
+
+      - name: Cache sccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK }}/cache_sccache
+          key: sccache-lt01-${{ github.run_id }}
+          restore-keys: sccache-lt01-
+
+      - name: Cache permissions
+        run: |
+          for d in "$WORK"/cache_ccache_x86_64 "$WORK"/cache_ccache_armv7 "$WORK"/cache_sccache; do
+            [ -d "$d" ] && sudo chown -R 12345:12345 "$d" || true
+          done
+          true
+
+      - name: Signing key (throwaway until the fork sets its own secret)
+        run: |
+          mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+          if [ -z "${{ secrets.CHEIP_APK_KEY }}" ]; then
+            echo "::warning::CHEIP_APK_KEY secret not set: signing this test build with a throwaway key"
+            openssl genrsa -out /tmp/tmp.rsa 2048
+            openssl rsa -in /tmp/tmp.rsa -pubout -out keys/cheip-os.rsa.pub
+            CHEIP_APK_KEY="$(cat /tmp/tmp.rsa)"
+          else
+            CHEIP_APK_KEY="${{ secrets.CHEIP_APK_KEY }}"
+          fi
+          printf '%s\n' "$CHEIP_APK_KEY" > "$WORK/config_abuild/cheip-os.rsa"
+          cp keys/cheip-os.rsa.pub "$WORK/config_abuild/cheip-os.rsa.pub"
+          cp keys/cheip-os.rsa.pub "$WORK/config_apk_keys/cheip-os.rsa.pub"
+          echo 'PACKAGER_PRIVKEY="/home/pmos/.abuild/cheip-os.rsa"' > "$WORK/config_abuild/abuild.conf"
+          chmod 600 "$WORK/config_abuild/cheip-os.rsa"
+          sudo chown -R 12345:12345 "$WORK/config_abuild"
+
+      - name: Cheip packages in pmaports
+        run: |
+          mkdir -p "$APORTS/cheip"
+          cp -r packaging/cheip-shell packaging/postmarketos-ui-cheip "$APORTS/cheip/"
+          git archive --format=tar.gz --prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD
+          if [ -f prebuilt/cheip-calc-armv7 ]; then
+            cp -r packaging/cheip-app-calculator "$APORTS/cheip/"
+            CV=$(sed -n 's/^pkgver=//p' packaging/cheip-app-calculator/APKBUILD)
+            sed -i "s/^_osver=.*/_osver=$VER/" "$APORTS/cheip/cheip-app-calculator/APKBUILD"
+            cp "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" "$APORTS/cheip/cheip-app-calculator/"
+            pmbootstrap checksum cheip-app-calculator || echo "::warning::calculator checksum failed"
+            echo "::notice::Store app cheip-app-calculator $CV"
+          fi
+          cp keys/cheip-os.rsa.pub "$APORTS/cheip/postmarketos-ui-cheip/"
+          pmbootstrap checksum cheip-shell postmarketos-ui-cheip
+          pmbootstrap config ui cheip
+
+      - name: Build armv7 packages
+        run: |
+          pmbootstrap build --arch armv7 cheip-shell postmarketos-ui-cheip || {
+            grep -E "^error|error\[|panicked|ld:" "$WORK/log.txt" | tail -n 80
+            tail -n 120 "$WORK/log.txt"
+            exit 1
+          }
+
+      - name: Build Store apps
+        continue-on-error: true
+        run: |
+          [ -d "$APORTS/cheip/cheip-app-calculator" ] || exit 0
+          pmbootstrap build --arch armv7 cheip-app-calculator || { tail -n 60 "$WORK/log.txt"; exit 1; }
+
+      - name: Image
+        run: |
+          set -x
+          pmbootstrap -y install --zap --password 147147
+          mkdir -p out
+          pmbootstrap export out
+          ls -lh out/
+
+      - name: Rebuild inner filesystems and GPT pieces
+        run: |
+          set -x
+          sudo apt-get install -y -qq android-sdk-libsparse-utils e2fsprogs fdisk
+          mkdir -p dist
+          cp "$(readlink -f out/boot.img)" dist/boot.img
+          BOOTSIZE=$(stat -c %s dist/boot.img)
+          echo "::notice::boot.img is $BOOTSIZE bytes (BOOT slice limit 8388608)"
+          [ "$BOOTSIZE" -lt 8388608 ] || { echo "::error::boot.img does not fit the 8 MiB BOOT slice"; exit 1; }
+          simg2img "$(readlink -f "$(ls out/*.img | grep -v boot.img | head -1)")" dist/samsung-lt01-raw-pmbootstrap.img
+          # The pmbootstrap image copy loses /usr/bin and other top level
+          # entries on current edge (see devices/samsung-lt01/README.md),
+          # so rebuild both inner filesystems deterministically.
+          sudo PMB_WORK="$WORK" SSH_PUBKEY=/nonexistent bash devices/samsung-lt01/rebuild-image.sh dist/samsung-lt01-raw-rebuilt.img
+          mv dist/samsung-lt01-raw-rebuilt.img dist/samsung-lt01-raw.img
+          rm -f dist/samsung-lt01-raw-pmbootstrap.img dist/samsung-lt01-raw-rebuilt.img.sha256
+          # Relocate the GPT backup header to the end of USERDATA and
+          # extract the two small pieces the install steps write.
+          truncate -s 12813598720 dist/samsung-lt01-expanded.img
+          dd if=dist/samsung-lt01-raw.img of=dist/samsung-lt01-expanded.img conv=notrunc status=none
+          sgdisk -e dist/samsung-lt01-expanded.img
+          sgdisk -v dist/samsung-lt01-expanded.img
+          head -c 1024 dist/samsung-lt01-expanded.img > dist/head1024.bin
+          tail -c 16896 dist/samsung-lt01-expanded.img > dist/backup33.bin
+          rm dist/samsung-lt01-expanded.img
+          (cd dist && sha256sum boot.img samsung-lt01-raw.img head1024.bin backup33.bin > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samsung-lt01-images
+          path: dist/
+          retention-days: 14
+
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lt01-experimental-${{ github.run_number }}
+          name: "Galaxy Tab 3 8.0 WiFi (samsung-lt01) unofficial test build"
+          prerelease: true
+          body: |
+            Unofficial Cheip OS test build for the Samsung Galaxy Tab 3 8.0 WiFi (SM-T310, samsung-lt01), built by this fork's GitHub Actions. Not an official Cheip OS release, and updates from this build are not signed with the official key.
+
+            Install with TWRP following `devices/samsung-lt01/install.json` in this repo: save EFS, write `boot.img` to BOOT, stream `samsung-lt01-raw.img` to USERDATA, write `backup33.bin` then `head1024.bin`, sync, reboot. Everything on the tablet is erased.
+
+            Test login over USB SSH: user `cheip`, password `147147` (change it after first login). After first login, grow the root filesystem as described in the device README.
+          files: |
+            dist/boot.img
+            dist/samsung-lt01-raw.img
+            dist/head1024.bin
+            dist/backup33.bin
+            dist/SHA256SUMS.txt
