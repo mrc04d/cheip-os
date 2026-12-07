@@ -23,8 +23,13 @@ Display, touchscreen, USB networking and SSH, battery and charging
 TAB3 with UCM from the pmaports device package, Bluetooth hci0 with the
 BCM4334 patch file, sensors behind `/sys/bus/iio`, backlight.
 
-WiFi: `wlan0` enumerates and the firmware loads
-(`BCM4334/3 wl0` in dmesg). Scan and association are not yet tested.
+WiFi works (scan, association, DHCP, internet). The BCM4334 firmware
+must not run the 4-way handshake: with FWSUP offload enabled,
+wpa_supplicant 2.11+ waits forever for a port-authorized event that
+upstream brcmfmac never sends and every network looks like a wrong
+password. `files/brcmfmac-lt01.conf` disables FWSUP+SAE offload
+(`feature_disable=0x82000`, same fix as samsung-jflte).
+Bluetooth pairs and connects (tested with earphones).
 
 ## Known issues
 
@@ -55,6 +60,17 @@ WiFi: `wlan0` enumerates and the firmware loads
   sudo resize2fs /dev/loop0p2
   ```
 
+- **USB gadget switch**: binding a new gadget at boot (what stock
+  cheip-usb does) wedges the dwc2 endpoints on this controller:
+  enumeration works, bulk data dies. The lt01 build reuses the
+  initramfs gadget (g1) instead (`files/cheip-usb-lt01`) and a small
+  watchdog (`files/lt01-usbnet`) keeps 172.16.42.1 and DHCP on the
+  gadget interface whatever name it receives.
+- **Shell renderer**: the linuxkms-*-mdp backends write Lumia MSM MDP
+  registers. This device uses the generic software KMS renderer
+  (`files/shell.env`); the Lima GPU UI path is not used.
+- **Camera**: mainline exposes only s5p codec/2D nodes, no capture
+  sensor. Deep sleep is untested.
 - **Plymouth** segfaults on this kernel during boot. Console login and
   SSH are unaffected.
 - **nftables** is not in the kernel config, so the pmOS firewall stays

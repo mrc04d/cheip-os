@@ -1,0 +1,77 @@
+#!/bin/sh
+# LT01 watchdog: keep 172.16.42.1/24 on the USB gadget network interface.
+# The gadget interface name varies (usb0/usb1) because the initramfs gadget
+# also registers one; always use the cheip gadget's own ifname when present.
+# Also does one soft disconnect/connect cycle after start: on this dwc2
+# controller the endpoints wedge after the boot gadget switch (initramfs
+# gadget unbound, cheip gadget bound), leaving enumeration fine but bulk
+# transfers dead. A bus reset re-initialises the endpoints.
+LOG=/var/log/lt01-usbnet.txt
+exec >>"$LOG" 2>&1
+echo "== lt01-usbnet start $(date)"
+CFG=/run/lt01-udhcpd.conf
+PIDF=/run/lt01-udhcpd.pid
+CURIF=""
+RESETDONE=""
+pick_if() {
+	for f in /sys/kernel/config/usb_gadget/cheip/functions/rndis.cheip/ifname /sys/kernel/config/usb_gadget/cheip/functions/ncm.cheip/ifname; do
+		if [ -f "$f" ]; then
+			v=$(cat "$f")
+			if [ -n "$v" ] && [ -e "/sys/class/net/$v" ]; then echo "$v"; return; fi
+		fi
+	done
+	for i in usb1 usb0; do
+		if [ -e "/sys/class/net/$i" ] && [ "$(cat /sys/class/net/$i/carrier 2>/dev/null)" = "1" ]; then echo "$i"; return; fi
+	done
+	for i in usb1 usb0; do
+		[ -e "/sys/class/net/$i" ] && { echo "$i"; return; }
+	done
+}
+start_udhcpd() {
+	IF=$1
+	mkdir -p /var/lib/udhcpd
+	cat > "$CFG" <<EOF
+start 172.16.42.2
+end 172.16.42.20
+interface $IF
+option subnet 255.255.255.0
+lease_file /var/lib/udhcpd/udhcpd.leases
+EOF
+	pkill -x udhcpd 2>/dev/null
+	sleep 1
+	udhcpd -f "$CFG" &
+	echo $! > "$PIDF"
+	CURIF=$IF
+	echo "$(date) udhcpd started on $IF pid $(cat $PIDF)"
+}
+bus_reset() {
+	UDC=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+	if [ -n "$UDC" ] && [ -e "/sys/class/udc/$UDC/soft_connect" ]; then
+		echo "$(date) bus reset cycle on $UDC"
+		echo disconnect > "/sys/class/udc/$UDC/soft_connect"
+		sleep 2
+		echo connect > "/sys/class/udc/$UDC/soft_connect"
+		echo "$(date) bus reset done"
+	fi
+}
+while true; do
+	IF=$(pick_if)
+	if [ -n "$IF" ]; then
+		if ! ip -4 addr show dev "$IF" 2>/dev/null | grep -q '172.16.42.1/'; then
+			echo "$(date) $IF has no 172.16.42.1; current: $(ip -4 -o addr show dev "$IF" 2>/dev/null | tr '\n' ' ')"
+			ip addr add 172.16.42.1/24 dev "$IF"
+			ip link set "$IF" up
+		fi
+		PID=$(cat "$PIDF" 2>/dev/null)
+		if [ -z "$PID" ] || ! kill -0 "$PID" 2>/dev/null || [ "$CURIF" != "$IF" ]; then
+			start_udhcpd "$IF"
+		fi
+		echo "$(date) $IF rx=$(cat /sys/class/net/$IF/statistics/rx_packets 2>/dev/null) tx=$(cat /sys/class/net/$IF/statistics/tx_packets 2>/dev/null) carrier=$(cat /sys/class/net/$IF/carrier 2>/dev/null)"
+		if [ -z "$RESETDONE" ]; then
+			sleep 15
+			bus_reset
+			RESETDONE=1
+		fi
+	fi
+	sleep 10
+done

@@ -50,6 +50,26 @@ rm -f "$WORK/root-staging/usr/bin/qemu-arm-static"
 mkdir -p "$WORK/root-staging/etc/modprobe.d"
 cp "$(dirname "$0")/files/brcmfmac-lt01.conf" "$WORK/root-staging/etc/modprobe.d/brcmfmac.conf"
 
+# USB: reuse the initramfs gadget (g1) instead of switching gadgets at
+# boot; switching wedges dwc2 endpoints (enumeration works, bulk data
+# dies). The lt01-usbnet watchdog re-asserts 172.16.42.1 and the DHCP
+# server on whichever interface name the gadget netdev received.
+cp "$(dirname "$0")/files/cheip-usb-lt01" "$WORK/root-staging/usr/libexec/cheip/cheip-usb"
+chmod 755 "$WORK/root-staging/usr/libexec/cheip/cheip-usb"
+cp "$(dirname "$0")/files/lt01-usbnet" "$WORK/root-staging/usr/libexec/lt01-usbnet"
+chmod 755 "$WORK/root-staging/usr/libexec/lt01-usbnet"
+cp "$(dirname "$0")/files/lt01-usbnet.initd" "$WORK/root-staging/etc/init.d/lt01-usbnet"
+chmod 755 "$WORK/root-staging/etc/init.d/lt01-usbnet"
+mkdir -p "$WORK/root-staging/etc/runlevels/default"
+ln -sf /etc/init.d/lt01-usbnet "$WORK/root-staging/etc/runlevels/default/lt01-usbnet"
+cp "$(dirname "$0")/files/cheip-usb.conf" "$WORK/root-staging/etc/NetworkManager/conf.d/cheip-usb.conf"
+
+# Shell renderer: linuxkms-*-mdp backends are Lumia-only; force the
+# generic software KMS renderer and skip the GPU UI probe path.
+mkdir -p "$WORK/root-staging/var/lib/cheip"
+cp "$(dirname "$0")/files/shell.env" "$WORK/root-staging/var/lib/cheip/shell.env"
+touch "$WORK/root-staging/var/lib/cheip/gpu-ui-off" "$WORK/root-staging/var/lib/cheip/gpu-trying"
+
 # SSH key for the first user, if one is configured
 mkdir -p "$WORK/root-staging/home/user/.ssh"
 chmod 700 "$WORK/root-staging/home/user/.ssh"

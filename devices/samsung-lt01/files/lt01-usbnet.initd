@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="LT01: keep USB network address 172.16.42.1 on the gadget interface"
+depend() {
+	after networkmanager cheip-usb
+}
+start() {
+	ebegin "Starting LT01 USB network watchdog"
+	/usr/libexec/lt01-usbnet &
+	eend 0
+}
+stop() {
+	pkill -f lt01-usbnet 2>/dev/null
+	pkill -x udhcpd 2>/dev/null
+	eend 0
+}

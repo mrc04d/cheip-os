@@ -55,6 +55,26 @@
       "works": null,
       "missing": null,
       "folder": "lenovo-lxf-p5100"
+    },
+    {
+      "id": "galaxy-tab-3-8",
+      "name": "Samsung Galaxy Tab 3 8.0 WiFi",
+      "maker": "Samsung",
+      "status": "progress",
+      "codename": "samsung-lt01",
+      "arch": "armv7",
+      "soc": "Exynos 4212",
+      "install": null,
+      "match": {
+        "usb": [
+          "SM-T310",
+          "Cheip OS"
+        ],
+        "fastboot": []
+      },
+      "works": null,
+      "missing": null,
+      "folder": "samsung-lt01"
     }
   ]
 }
