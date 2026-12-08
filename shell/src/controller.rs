@@ -1954,9 +1954,12 @@ pub fn set_demo_android(v: Vec<(String, String)>) {
 
 /// Tutte le app: (id, nome, android, icona)
 pub fn catalog() -> Vec<(String, String, bool, Option<PathBuf>)> {
+    // No modem (Wi-Fi-only tablets): Phone and Messages have nothing to talk
+    // to, so they are not offered. Unknown yet (no snapshot): keep them.
+    let has_modem = hw_snapshot().and_then(|h| h.modem).map(|m| m.present).unwrap_or(true);
     let mut v: Vec<_> = SYSTEM_APPS
         .iter()
-        .filter(|(id, _, _)| !removed(id))
+        .filter(|(id, _, _)| !removed(id) && (has_modem || !matches!(*id, "phone" | "messages")))
         .map(|(id, n, _)| (id.to_string(), n.to_string(), false, None))
         .collect();
     DEMO_ANDROID.with(|d| {
