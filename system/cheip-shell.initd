@@ -56,6 +56,7 @@ start_pre() {
 	# phone uses. Allow 1 A from USB/wall and 1 A into the 2220 mAh battery (0.45 C)
 	# The PMIC goes back to its low default limit every time the cable is plugged
 	# in, so the limits are applied again every 10 s, not only at boot
+	if [ ! -f /run/cheip-charger.pid ] || ! kill -0 "$(cat /run/cheip-charger.pid 2>/dev/null)" 2>/dev/null; then
 	( sleep 8
 	  while :; do
 		for p in smbb-usbin smbb-dcin; do
@@ -75,11 +76,14 @@ start_pre() {
 		# PMIC address over SPMI, floods the kernel log and stalls the phone)
 		# screen off: once a minute (fewer wakeups, the CPU can rest)
 		if [ -e /run/cheip-screen-off ]; then sleep 60; else sleep 10; fi
-	  done ) >/dev/null 2>&1 &
+	  done ) >/dev/null 2>&1 </dev/null &
+	echo $! > /run/cheip-charger.pid
+	fi
 	# Clock. The Lumia keeps no time for Linux (its RTC can't be written), so
 	# every boot started in 2024 and HTTPS refused every site. The last known
 	# time is restored at boot, set from the network as soon as there is one,
 	# and saved every 5 minutes
+	if [ ! -f /run/cheip-clock.pid ] || ! kill -0 "$(cat /run/cheip-clock.pid 2>/dev/null)" 2>/dev/null; then
 	( f=/var/lib/cheip/last-time
 	  [ -s "$f" ] && [ "$(date +%s)" -lt "$(cat "$f")" ] && date -s "@$(cat "$f")"
 	  n=0
@@ -90,7 +94,9 @@ start_pre() {
 		fi
 		[ $((n % 30)) -eq 0 ] && [ "$(date +%Y)" -ge 2026 ] && date +%s > "$f"
 		n=$((n + 1)); sleep 10
-	  done ) >/dev/null 2>&1 &
+	  done ) >/dev/null 2>&1 </dev/null &
+	echo $! > /run/cheip-clock.pid
+	fi
 	# Fastest CPU clock available: the UI renders on the CPU. cpufreq-dt may load
 	# late, so try again in the background for a minute
 	( for i in 1 2 3 4 5 6; do
