@@ -169,7 +169,9 @@ jobs:
 
       - name: Signing key (throwaway until the fork sets its own secret)
         run: |
-          mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+          # The kernel build may have created these as the chroot user (12345)
+          sudo mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+          sudo chown -R "$(id -u):$(id -g)" "$WORK/config_abuild" "$WORK/config_apk_keys"
           if [ -z "${{ secrets.CHEIP_APK_KEY }}" ]; then
             echo "::warning::CHEIP_APK_KEY secret not set: signing this test build with a throwaway key"
             openssl genrsa -out /tmp/tmp.rsa 2048
