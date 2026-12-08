@@ -131,12 +131,12 @@ jobs:
           set -e
           K="$APORTS/device/community/linux-postmarketos-exynos4"
           cp devices/samsung-lt01/kernel/0001-ARM-dts-tab3-add-front-camera.patch "$K/"
-          cp devices/samsung-lt01/kernel/0002-media-i2c-add-S5K4E5-sensor-driver.patch "$K/"
+          cp devices/samsung-lt01/kernel/0002-media-i2c-add-ISX012-sensor-driver.patch "$K/"
           cp devices/samsung-lt01/kernel/0003-media-i2c-add-SR130PC20-sensor-driver.patch "$K/"
           cd "$K"
           sed -i 's/^pkgrel=.*/pkgrel=99/' APKBUILD
-          sed -i 's|^source="$|source="\n\t0001-ARM-dts-tab3-add-front-camera.patch\n\t0002-media-i2c-add-S5K4E5-sensor-driver.patch\n\t0003-media-i2c-add-SR130PC20-sensor-driver.patch|' APKBUILD
-          for o in CONFIG_VIDEO_S5K4E5=m CONFIG_VIDEO_SR130PC20=m; do
+          sed -i 's|^source="$|source="\n\t0001-ARM-dts-tab3-add-front-camera.patch\n\t0002-media-i2c-add-ISX012-sensor-driver.patch\n\t0003-media-i2c-add-SR130PC20-sensor-driver.patch|' APKBUILD
+          for o in CONFIG_VIDEO_ISX012=m CONFIG_VIDEO_SR130PC20=m; do
             grep -q "^${o%%=*}" config-postmarketos-exynos4.armv7 || echo "$o" >> config-postmarketos-exynos4.armv7
           done
           pmbootstrap checksum linux-postmarketos-exynos4

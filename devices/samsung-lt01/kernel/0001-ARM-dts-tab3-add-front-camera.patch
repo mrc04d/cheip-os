@@ -1,8 +1,8 @@
 diff --git i/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi w/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
-index 5dbda39bf..6e1f44e11 100644
+index 5dbda39bf..b96442385 100644
 --- i/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
 +++ w/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
-@@ -1370,3 +1370,70 @@ &tmu {
+@@ -1370,3 +1370,115 @@ &tmu {
  	vtmu-supply = <&ldo10_reg>;
  	status = "okay";
  };
@@ -15,10 +15,10 @@ index 5dbda39bf..6e1f44e11 100644
 + * MCLK GPM2(2) on sclk_cam1, 2.8 V VTF and 1.8 V VTCAM rails.
 + */
 +&camera {
-+	pinctrl-0 = <&cam_port_b_clk_active>;
++	pinctrl-0 = <&cam_port_a_clk_active &cam_port_b_clk_active>;
 +	pinctrl-names = "default";
 +	status = "okay";
-+	assigned-clocks = <&clock CLK_MOUT_CAM1>;
++	assigned-clocks = <&clock CLK_MOUT_CAM0>, <&clock CLK_MOUT_CAM1>;
 +	assigned-clock-parents = <&clock CLK_XUSBXTI>;
 +	assigned-clock-rates = <24000000>;
 +};
@@ -49,6 +49,51 @@ index 5dbda39bf..6e1f44e11 100644
 +			};
 +		};
 +	};
++};
++
++&i2c1_isp {
++	image-sensor@3d {
++		compatible = "samsung,isx012";
++		reg = <0x3d>;
++		svdda-supply = <&ldo23_reg>;
++		svddio-supply = <&ldo26_reg>;
++		afvdd-supply = <&ldo26_reg>;
++		clock-frequency = <24000000>;
++		clocks = <&camera 0>;
++		clock-names = "extclk";
++		reset-gpios = <&gpl1 1 GPIO_ACTIVE_LOW>;
++		standby-gpios = <&gpj0 7 GPIO_ACTIVE_HIGH>;
++
++		port {
++			isx012_ep: endpoint {
++				remote-endpoint = <&csis0_ep>;
++				data-lanes = <1 2>;
++			};
++		};
++	};
++};
++
++&csis_0 {
++	status = "okay";
++	vddcore-supply = <&buck6_reg>;
++	vddio-supply = <&ldo26_reg>;
++	assigned-clocks = <&clock CLK_MOUT_CSIS0>, <&clock CLK_SCLK_CSIS0>;
++	assigned-clock-parents = <&clock CLK_MOUT_MPLL_USER_T>;
++	assigned-clock-rates = <0>, <176000000>;
++
++	port@3 {
++		reg = <3>;
++		csis0_ep: endpoint {
++			remote-endpoint = <&isx012_ep>;
++			data-lanes = <1 2>;
++			samsung,csis-hs-settle = <12>;
++			samsung,csis-wclk;
++		};
++	};
++};
++
++&fimc_lite_0 {
++	status = "okay";
 +};
 +
 +&csis_1 {
