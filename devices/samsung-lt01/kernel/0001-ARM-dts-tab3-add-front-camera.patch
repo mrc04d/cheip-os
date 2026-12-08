@@ -1,0 +1,77 @@
+diff --git i/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi w/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
+index 5dbda39bf..cc2dc586e 100644
+--- i/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
++++ w/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
+@@ -1370,3 +1370,72 @@ &tmu {
+ 	vtmu-supply = <&ldo10_reg>;
+ 	status = "okay";
+ };
++
++/*
++ * Cameras: front S5K6A3 on CSIS1 (CSI-D), one MIPI lane.
++ * Wiring from the stock board files (mach-tab3.c, board-grande-camera.c):
++ * reset GPJ1(0), MCLK GPM2(2) on sclk_cam1, 2.8 V VTF and 1.8 V VTCAM rails.
++ */
++&camera {
++	pinctrl-0 = <&cam_port_b_clk_active>;
++	pinctrl-names = "default";
++	status = "okay";
++	assigned-clocks = <&clock CLK_MOUT_CAM1>;
++	assigned-clock-parents = <&clock CLK_XUSBXTI>;
++	assigned-clock-rates = <24000000>;
++};
++
++&fimc_is {
++	status = "okay";
++};
++
++&i2c1_isp {
++	pinctrl-0 = <&fimc_is_i2c1>;
++	pinctrl-names = "default";
++
++	image-sensor@10 {
++		compatible = "samsung,s5k6a3";
++		reg = <0x10>;
++		svdda-supply = <&ldo23_reg>;
++		svddio-supply = <&ldo27_reg>;
++		afvdd-supply = <&ldo27_reg>;
++		clock-frequency = <24000000>;
++		clocks = <&camera 1>;
++		clock-names = "extclk";
++		gpios = <&gpj1 0 GPIO_ACTIVE_LOW>;
++
++		port {
++			is_s5k6a3_ep: endpoint {
++				remote-endpoint = <&csis1_ep>;
++				data-lanes = <1>;
++			};
++		};
++	};
++};
++
++&csis_1 {
++	status = "okay";
++	vddcore-supply = <&buck6_reg>;
++	vddio-supply = <&ldo26_reg>;
++	assigned-clocks = <&clock CLK_MOUT_CSIS1>, <&clock CLK_SCLK_CSIS1>;
++	assigned-clock-parents = <&clock CLK_MOUT_MPLL_USER_T>;
++	assigned-clock-rates = <0>, <176000000>;
++
++	port@4 {
++		reg = <4>;
++		csis1_ep: endpoint {
++			remote-endpoint = <&is_s5k6a3_ep>;
++			data-lanes = <1>;
++			samsung,csis-hs-settle = <18>;
++			samsung,csis-wclk;
++		};
++	};
++};
++
++&fimc_lite_0 {
++	status = "okay";
++};
++
++&fimc_lite_1 {
++	status = "okay";
++};

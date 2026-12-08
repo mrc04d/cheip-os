@@ -39,6 +39,21 @@ Path forward (front camera first):
 Rear camera needs the FIMC-IS ISP driver and an S5K4E5 driver: a
 separate, much larger project; not achievable with a config change.
 
+Patches in this folder (compile-checked 2026-12-08 against v7.1.1-exynos4):
+- `0001-ARM-dts-tab3-add-front-camera.patch`: front camera DTS graph
+  (s5k6a3 on i2c1_isp, CSIS1 port 4, FIMC-LITE, MCLK pinmux, regulators).
+  Verified: `samsung/exynos4212-tab3-wifi8.dtb` builds and contains the
+  full media graph.
+- `0002-media-i2c-add-S5K4E5-sensor-driver.patch`: standalone S5K4E5
+  subdev driver (power, clock, format), adapted from s5k6a3.c plus the
+  never-merged 2013 exynos5-is series. Verified: compiles to an ARM
+  object. It cannot stream without the FIMC-IS ISP driver.
+
+To deploy, the kernel package must be rebuilt with these patches
+(pmaports kernel APKBUILD with the patches and the device package
+depending on it), then the boot image reflashed. That is the next step,
+and it needs a CI run.
+
 Checked from the running system (2026-12-07):
 
 - `CONFIG_EFI_PARTITION=y`, `CONFIG_BLK_DEV_LOOP=m`,
