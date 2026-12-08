@@ -503,10 +503,12 @@ component HeroItem inherits Rectangle {
     property <bool> show-sub: root.sub != "" && !root.narrow;
     // tapping the reading opens its app (the hero tap around it opens Clock)
     TouchArea {
+        y: root.compact ? -2px : -3px;
+        height: root.compact ? 40px : 50px;
         clicked => {
             if (Shell.edit-mode) { Sys.hero-sheet = true; }
             else if (root.kind == "weather") { Shell.open-app("weather", self.absolute-position.x, self.absolute-position.y, 56px); }
-            else if (root.kind == "alarm") { Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
+            else if (root.kind == "alarm") { Clock.tab = 0; Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
             else if (root.kind == "calendar") { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
             else if (root.kind == "music") { Shell.open-app(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y, 56px); }
             else { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
@@ -560,7 +562,7 @@ export component HeroWidget inherits Rectangle {
     property <int> n: Sys.hero-items.length;
     property <int> shown: min(root.fit, root.n);
     property <bool> rotating: root.shown > 0 && root.shown < root.n;
-    property <int> rot: 0;
+    in-out property <int> rot: 0;
     Timer { interval: 5s; running: root.rotating; triggered => { root.rot = mod(root.rot + 1, root.n); } }
     property <length> clock-w: root.width * (root.size == 0 ? 0.4 : root.size == 2 ? 0.52 : 0.46);
     // the digits fit their column in both directions, centred, never cut
@@ -1152,10 +1154,12 @@ export component HomeScreen inherits Rectangle {
             transform-rotation: Shell.edit-mode && !Shell.widget-picker && !Sys.hero-sheet ? sin((animation-tick() / 1ms) * 0.012rad) * 0.6deg : 0deg;
             transform-scale: root.wblock ? 1.04 : ht.pressed && !Shell.edit-mode ? 0.97 : 1;
             animate transform-scale { duration: 140ms; easing: Theme.ease; }
-            HeroWidget { width: parent.width; height: parent.height; }
+            hero-w := HeroWidget { width: parent.width; height: parent.height; }
             ht := TouchArea {
                 // only the clock column: the reading chips on the right
-                // take their own taps (see HeroItem)
+                // take their own taps (see HeroItem). x pinned: an unset x
+                // centred the zone over the chips and swallowed their taps.
+                x: 0;
                 width: parent.width * (Sys.hero-size == 0 ? 0.4 : Sys.hero-size == 2 ? 0.52 : 0.46);
                 property <bool> long: false;
                 // a sideways swipe over the widget turns the page, like on the icons
@@ -1173,7 +1177,7 @@ export component HomeScreen inherits Rectangle {
                 clicked => {
                     if (self.long || self.slid) { return; }
                     if (Shell.edit-mode) { Sys.hero-sheet = true; }
-                    else { Shell.open-app("clock", hero-box.absolute-position.x, hero-box.absolute-position.y, 56px); }
+                    else { Clock.tab = 1; Shell.open-app("clock", hero-box.absolute-position.x, hero-box.absolute-position.y, 56px); }
                 }
             }
             Timer {
