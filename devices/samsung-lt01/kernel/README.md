@@ -39,9 +39,13 @@ Patches in this folder (compile-checked against v7.1.1-exynos4):
 - `0003-media-i2c-add-SR130PC20-sensor-driver.patch`: same for the
   front sensor. Verified: ARM object.
 
-Not done yet: streaming. The vendor drivers hold the register tables
-needed to make frames; porting them is the next kernel task. The Cheip
-camera app also needs a working V4L2 capture pipeline.
+Streaming: the vendor register tables are ported (init, PLL, preview
+mode and stream stop, extracted from sr130pc20_regs.h and
+isx012_regs_lt01.h) and wired to s_stream in both drivers, which still
+compile to ARM objects. Not verified on hardware yet: the sensors must
+bind over I2C and the CSIS/FIMC-LITE formats must match the YUV422
+stream. The Cheip camera app also needs a working V4L2 capture
+pipeline.
 
 Checked from the running system (2026-12-07):
 
