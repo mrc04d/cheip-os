@@ -70,6 +70,11 @@ mkdir -p "$WORK/root-staging/var/lib/cheip"
 cp "$(dirname "$0")/files/shell.env" "$WORK/root-staging/var/lib/cheip/shell.env"
 touch "$WORK/root-staging/var/lib/cheip/gpu-ui-off" "$WORK/root-staging/var/lib/cheip/gpu-trying"
 
+# Remote access over USB: this PC's public key joins the one the image
+# ships, so SSH works after a fresh flash (dropbear is key-only).
+cp "$(dirname "$0")/files/remote-dev.pub" "$WORK/root-staging/usr/share/cheip/remote-dev.pub"
+cat "$WORK/root-staging/usr/share/cheip/remote-dev.pub" >> "$WORK/root-staging/usr/share/cheip/claude-dev.pub"
+
 # SSH key for the first user, if one is configured
 mkdir -p "$WORK/root-staging/home/user/.ssh"
 chmod 700 "$WORK/root-staging/home/user/.ssh"
