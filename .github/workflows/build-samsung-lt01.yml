@@ -76,7 +76,7 @@ jobs:
   image:
     needs: [shell]
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 420
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -122,6 +122,24 @@ jobs:
           WORK="$(pmbootstrap config work)"
           echo "WORK=$WORK" >> "$GITHUB_ENV"
           echo "APORTS=$(pmbootstrap config aports)" >> "$GITHUB_ENV"
+
+      - name: Kernel patches for lt01
+        # Front camera DTS graph and the S5K4E5 sensor driver: applied to
+        # the pmaports kernel package checkout, pkgrel bumped so the built
+        # package wins over the stock one.
+        run: |
+          set -e
+          K="$APORTS/device/community/linux-postmarketos-exynos4"
+          cp devices/samsung-lt01/kernel/0001-ARM-dts-tab3-add-front-camera.patch "$K/"
+          cp devices/samsung-lt01/kernel/0002-media-i2c-add-S5K4E5-sensor-driver.patch "$K/"
+          cd "$K"
+          sed -i 's/^pkgrel=.*/pkgrel=99/' APKBUILD
+          sed -i 's|^source="$|source="\n\t0001-ARM-dts-tab3-add-front-camera.patch\n\t0002-media-i2c-add-S5K4E5-sensor-driver.patch|' APKBUILD
+          grep -q 'CONFIG_VIDEO_S5K4E5' config-postmarketos-exynos4.armv7 || echo 'CONFIG_VIDEO_S5K4E5=m' >> config-postmarketos-exynos4.armv7
+          pmbootstrap checksum linux-postmarketos-exynos4
+
+      - name: Build lt01 kernel
+        run: pmbootstrap build --arch armv7 linux-postmarketos-exynos4
 
       - name: Cache ccache
         uses: actions/cache@v4
