@@ -1,8 +1,8 @@
 diff --git i/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi w/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
-index 5dbda39bf..b96442385 100644
+index 5dbda39bf..3e9b92c4a 100644
 --- i/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
 +++ w/arch/arm/boot/dts/samsung/exynos4212-tab3.dtsi
-@@ -1370,3 +1370,115 @@ &tmu {
+@@ -1370,3 +1370,117 @@ &tmu {
  	vtmu-supply = <&ldo10_reg>;
  	status = "okay";
  };
@@ -43,8 +43,11 @@ index 5dbda39bf..b96442385 100644
 +		standby-gpios = <&gpm1 6 GPIO_ACTIVE_HIGH>;
 +
 +		port {
++			/* no remote-endpoint here: fw_devlink would make this
++			 * sensor wait for the whole camera device to probe,
++			 * which waits for its subdevices. CSIS follows its own
++			 * endpoint to this one for the media graph. */
 +			sr130pc20_ep: endpoint {
-+				remote-endpoint = <&csis1_ep>;
 +				data-lanes = <1>;
 +			};
 +		};
@@ -66,7 +69,6 @@ index 5dbda39bf..b96442385 100644
 +
 +		port {
 +			isx012_ep: endpoint {
-+				remote-endpoint = <&csis0_ep>;
 +				data-lanes = <1 2>;
 +			};
 +		};
