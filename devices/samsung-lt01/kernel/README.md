@@ -10,6 +10,15 @@ fork ever becomes necessary here.
 
 ## Camera plan (researched 2026-12-08)
 
+CORRECTION (2026-12-08, from the stock boot log in
+../samsung-lt01-dump/logs/dmesg.txt): the front sensor actually
+probing on this tablet is SR130PC20 (Siliconfile, i2c 0x20, ChipID
+0xC1). The S5K6A3/S5K4E5 strings come from the shared camera HAL of the
+Tab 3 family. The stock lt01wifi defconfig enables only
+CONFIG_VIDEO_SR130PC20 among sensor drivers. There is no mainline
+SR130PC20 driver, so the patches below are templates, not a working
+camera path yet.
+
 Sensors (from the stock system image and vendor kernel):
 - Front: S5K6A3 (1.3 MP). Upstream has `drivers/media/i2c/s5k6a3.c`
   and the module `s5k6a3.ko` IS shipped for the running kernel.
