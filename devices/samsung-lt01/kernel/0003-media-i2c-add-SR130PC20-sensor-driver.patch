@@ -1,0 +1,427 @@
+diff --git i/drivers/media/i2c/Kconfig w/drivers/media/i2c/Kconfig
+index 8f2ba4121..6a4014f1a 100644
+--- i/drivers/media/i2c/Kconfig
++++ w/drivers/media/i2c/Kconfig
+@@ -793,6 +793,20 @@ config VIDEO_S5K6A3
+ 	  This is a V4L2 sensor driver for Samsung S5K6A3 raw
+ 	  camera sensor.
+ 
++config VIDEO_S5K4E5
++	tristate "Samsung S5K4E5 sensor support"
++	help
++	  This is a V4L2 sensor driver for Samsung S5K4E5 raw
++	  camera sensor. Note: on Exynos4212 the S5K4E5 data path goes
++	  through the FIMC-IS ISP, which has no mainline driver.
++
++config VIDEO_SR130PC20
++	tristate "Siliconfile SR130PC20 sensor support"
++	help
++	  This is a V4L2 sensor driver for Siliconfile SR130PC20
++	  1.3 MP camera sensor (internal ISP, YUV422 output), as
++	  found in the Samsung Galaxy Tab 3 8.0 front camera.
++
+ config VIDEO_S5KJN1
+ 	tristate "Samsung S5KJN1 sensor support"
+ 	select V4L2_CCI_I2C
+diff --git i/drivers/media/i2c/Makefile w/drivers/media/i2c/Makefile
+index 90b276a74..1d02ed783 100644
+--- i/drivers/media/i2c/Makefile
++++ w/drivers/media/i2c/Makefile
+@@ -130,6 +130,8 @@ obj-$(CONFIG_VIDEO_S5C73M3) += s5c73m3/
+ obj-$(CONFIG_VIDEO_S5K3M5) += s5k3m5.o
+ obj-$(CONFIG_VIDEO_S5K5BAF) += s5k5baf.o
+ obj-$(CONFIG_VIDEO_S5K6A3) += s5k6a3.o
++obj-$(CONFIG_VIDEO_S5K4E5) += s5k4e5.o
++obj-$(CONFIG_VIDEO_SR130PC20) += sr130pc20.o
+ obj-$(CONFIG_VIDEO_S5KJN1) += s5kjn1.o
+ obj-$(CONFIG_VIDEO_SAA6588) += saa6588.o
+ obj-$(CONFIG_VIDEO_SAA6752HS) += saa6752hs.o
+diff --git i/drivers/media/i2c/sr130pc20.c w/drivers/media/i2c/sr130pc20.c
+new file mode 100644
+index 000000000..8c2704c62
+--- /dev/null
++++ w/drivers/media/i2c/sr130pc20.c
+@@ -0,0 +1,383 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Siliconfile SR130PC20 image sensor driver
++ *
++ * The SR130PC20 (1.3 MP, internal ISP, YUV422 output) is the front
++ * camera of the Samsung Galaxy Tab 3 8.0 (Exynos 4212). This is a
++ * minimal subdev: power sequencing (regulators, reset, standby, clock)
++ * and format negotiation. Streaming (the vendor register tables) is
++ * not implemented yet; the stock driver in the vendor kernel has them.
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/device.h>
++#include <linux/err.h>
++#include <linux/errno.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/pm_runtime.h>
++#include <linux/regulator/consumer.h>
++#include <linux/slab.h>
++#include <linux/videodev2.h>
++#include <media/v4l2-async.h>
++#include <media/v4l2-subdev.h>
++
++#define SR130PC20_SENSOR_MAX_WIDTH	1280
++#define SR130PC20_SENSOR_MAX_HEIGHT	960
++#define SR130PC20_SENSOR_MIN_WIDTH	64
++#define SR130PC20_SENSOR_MIN_HEIGHT	48
++
++#define SR130PC20_DEFAULT_WIDTH		640
++#define SR130PC20_DEFAULT_HEIGHT	480
++
++#define SR130PC20_DRV_NAME		"SR130PC20"
++#define SR130PC20_CLK_NAME		"extclk"
++#define SR130PC20_DEFAULT_CLK_FREQ	24000000U
++
++enum {
++	SR130PC20_SUPP_VDDA,
++	SR130PC20_SUPP_VDDIO,
++	SR130PC20_NUM_SUPPLIES,
++};
++
++/**
++ * struct sr130pc20 - image sensor data structure
++ * @dev: pointer to this I2C client device structure
++ * @subdev: the image sensor's v4l2 subdev
++ * @pad: subdev media source pad
++ * @supplies: image sensor's voltage regulator supplies
++ * @gpio_reset: GPIO connected to the sensor reset pin
++ * @gpio_standby: GPIO connected to the sensor standby pin (optional)
++ * @lock: mutex protecting the structure's members below
++ * @format: media bus format at the sensor's source pad
++ * @clock: pointer to &struct clk.
++ * @power_count: stores state if device is powered
++ */
++struct sr130pc20 {
++	struct device *dev;
++	struct v4l2_subdev subdev;
++	struct media_pad pad;
++	struct regulator_bulk_data supplies[SR130PC20_NUM_SUPPLIES];
++	struct gpio_desc *gpio_reset;
++	struct gpio_desc *gpio_standby;
++	struct mutex lock;
++	struct v4l2_mbus_framefmt format;
++	struct clk *clock;
++	int power_count;
++};
++
++static const char * const sr130pc20_supply_names[] = {
++	[SR130PC20_SUPP_VDDA]	= "svdda",
++	[SR130PC20_SUPP_VDDIO]	= "svddio",
++};
++
++static inline struct sr130pc20 *sd_to_sr130pc20(struct v4l2_subdev *sd)
++{
++	return container_of(sd, struct sr130pc20, subdev);
++}
++
++static const struct v4l2_mbus_framefmt sr130pc20_formats[] = {
++	{
++		.code = MEDIA_BUS_FMT_UYVY8_2X8,
++		.colorspace = V4L2_COLORSPACE_SRGB,
++		.field = V4L2_FIELD_NONE,
++	}
++};
++
++static const struct v4l2_mbus_framefmt *find_sensor_format(
++	struct v4l2_mbus_framefmt *mf)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(sr130pc20_formats); i++)
++		if (mf->code == sr130pc20_formats[i].code)
++			return &sr130pc20_formats[i];
++
++	return &sr130pc20_formats[0];
++}
++
++static int sr130pc20_enum_mbus_code(struct v4l2_subdev *sd,
++				  struct v4l2_subdev_state *sd_state,
++				  struct v4l2_subdev_mbus_code_enum *code)
++{
++	if (code->index >= ARRAY_SIZE(sr130pc20_formats))
++		return -EINVAL;
++
++	code->code = sr130pc20_formats[code->index].code;
++	return 0;
++}
++
++static void sr130pc20_try_format(struct v4l2_mbus_framefmt *mf)
++{
++	const struct v4l2_mbus_framefmt *fmt;
++
++	fmt = find_sensor_format(mf);
++	mf->code = fmt->code;
++	mf->field = V4L2_FIELD_NONE;
++	v4l_bound_align_image(&mf->width, SR130PC20_SENSOR_MIN_WIDTH,
++			      SR130PC20_SENSOR_MAX_WIDTH, 0,
++			      &mf->height, SR130PC20_SENSOR_MIN_HEIGHT,
++			      SR130PC20_SENSOR_MAX_HEIGHT, 0, 0);
++}
++
++static struct v4l2_mbus_framefmt *__sr130pc20_get_format(
++		struct sr130pc20 *sensor, struct v4l2_subdev_state *sd_state,
++		u32 pad, enum v4l2_subdev_format_whence which)
++{
++	if (which == V4L2_SUBDEV_FORMAT_TRY)
++		return sd_state ? v4l2_subdev_state_get_format(sd_state, pad) : NULL;
++
++	return &sensor->format;
++}
++
++static int sr130pc20_set_fmt(struct v4l2_subdev *sd,
++				  struct v4l2_subdev_state *sd_state,
++				  struct v4l2_subdev_format *fmt)
++{
++	struct sr130pc20 *sensor = sd_to_sr130pc20(sd);
++	struct v4l2_mbus_framefmt *mf;
++
++	sr130pc20_try_format(&fmt->format);
++
++	mf = __sr130pc20_get_format(sensor, sd_state, fmt->pad, fmt->which);
++	if (mf) {
++		mutex_lock(&sensor->lock);
++		*mf = fmt->format;
++		mutex_unlock(&sensor->lock);
++	}
++	return 0;
++}
++
++static int sr130pc20_get_fmt(struct v4l2_subdev *sd,
++			  struct v4l2_subdev_state *sd_state,
++			  struct v4l2_subdev_format *fmt)
++{
++	struct sr130pc20 *sensor = sd_to_sr130pc20(sd);
++	struct v4l2_mbus_framefmt *mf;
++
++	mf = __sr130pc20_get_format(sensor, sd_state, fmt->pad, fmt->which);
++
++	mutex_lock(&sensor->lock);
++	fmt->format = *mf;
++	mutex_unlock(&sensor->lock);
++	return 0;
++}
++
++static const struct v4l2_subdev_pad_ops sr130pc20_pad_ops = {
++	.enum_mbus_code	= sr130pc20_enum_mbus_code,
++	.get_fmt	= sr130pc20_get_fmt,
++	.set_fmt	= sr130pc20_set_fmt,
++};
++
++static int sr130pc20_open(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
++{
++	struct v4l2_mbus_framefmt *format = v4l2_subdev_state_get_format(fh->state,
++									 0);
++
++	*format		= sr130pc20_formats[0];
++	format->width	= SR130PC20_DEFAULT_WIDTH;
++	format->height	= SR130PC20_DEFAULT_HEIGHT;
++
++	return 0;
++}
++
++static const struct v4l2_subdev_internal_ops sr130pc20_sd_internal_ops = {
++	.open = sr130pc20_open,
++};
++
++static int __sr130pc20_power_on(struct sr130pc20 *sensor)
++{
++	int i = SR130PC20_SUPP_VDDA;
++	int ret;
++
++	ret = pm_runtime_get(sensor->dev);
++	if (ret < 0)
++		goto error_rpm_put;
++
++	ret = regulator_enable(sensor->supplies[i].consumer);
++	if (ret < 0)
++		goto error_rpm_put;
++
++	ret = clk_prepare_enable(sensor->clock);
++	if (ret < 0)
++		goto error_reg_dis;
++
++	for (i++; i < SR130PC20_NUM_SUPPLIES; i++) {
++		ret = regulator_enable(sensor->supplies[i].consumer);
++		if (ret < 0)
++			goto error_clk;
++	}
++
++	if (sensor->gpio_standby)
++		gpiod_set_value_cansleep(sensor->gpio_standby, 1);
++
++	gpiod_set_value_cansleep(sensor->gpio_reset, 0);
++	usleep_range(600, 800);
++	gpiod_set_value_cansleep(sensor->gpio_reset, 1);
++	usleep_range(600, 800);
++	gpiod_set_value_cansleep(sensor->gpio_reset, 0);
++
++	/* Delay needed for the sensor initialization */
++	msleep(20);
++	return 0;
++
++error_clk:
++	clk_disable_unprepare(sensor->clock);
++error_reg_dis:
++	for (--i; i >= 0; --i)
++		regulator_disable(sensor->supplies[i].consumer);
++error_rpm_put:
++	pm_runtime_put(sensor->dev);
++	return ret;
++}
++
++static int __sr130pc20_power_off(struct sr130pc20 *sensor)
++{
++	int i;
++
++	gpiod_set_value_cansleep(sensor->gpio_reset, 1);
++	if (sensor->gpio_standby)
++		gpiod_set_value_cansleep(sensor->gpio_standby, 0);
++
++	for (i = SR130PC20_NUM_SUPPLIES - 1; i >= 0; i--)
++		regulator_disable(sensor->supplies[i].consumer);
++
++	clk_disable_unprepare(sensor->clock);
++	pm_runtime_put(sensor->dev);
++	return 0;
++}
++
++static int sr130pc20_s_power(struct v4l2_subdev *sd, int on)
++{
++	struct sr130pc20 *sensor = sd_to_sr130pc20(sd);
++	int ret = 0;
++
++	mutex_lock(&sensor->lock);
++
++	if (sensor->power_count == !on) {
++		if (on)
++			ret = __sr130pc20_power_on(sensor);
++		else
++			ret = __sr130pc20_power_off(sensor);
++
++		if (ret == 0)
++			sensor->power_count += on ? 1 : -1;
++	}
++
++	mutex_unlock(&sensor->lock);
++	return ret;
++}
++
++static const struct v4l2_subdev_core_ops sr130pc20_core_ops = {
++	.s_power = sr130pc20_s_power,
++};
++
++static const struct v4l2_subdev_ops sr130pc20_subdev_ops = {
++	.core = &sr130pc20_core_ops,
++	.pad = &sr130pc20_pad_ops,
++};
++
++static int sr130pc20_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct sr130pc20 *sensor;
++	struct v4l2_subdev *sd;
++	int i, ret;
++
++	sensor = devm_kzalloc(dev, sizeof(*sensor), GFP_KERNEL);
++	if (!sensor)
++		return -ENOMEM;
++
++	mutex_init(&sensor->lock);
++	sensor->dev = dev;
++
++	sensor->clock = devm_v4l2_sensor_clk_get_legacy(dev, SR130PC20_CLK_NAME,
++						       false,
++						       SR130PC20_DEFAULT_CLK_FREQ);
++	if (IS_ERR(sensor->clock))
++		return dev_err_probe(dev, PTR_ERR(sensor->clock),
++				     "failed to get extclk\n");
++
++	sensor->gpio_reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++	ret = PTR_ERR_OR_ZERO(sensor->gpio_reset);
++	if (ret)
++		return ret;
++
++	sensor->gpio_standby = devm_gpiod_get_optional(dev, "standby",
++						      GPIOD_OUT_LOW);
++
++	for (i = 0; i < SR130PC20_NUM_SUPPLIES; i++)
++		sensor->supplies[i].supply = sr130pc20_supply_names[i];
++
++	ret = devm_regulator_bulk_get(dev, SR130PC20_NUM_SUPPLIES,
++				      sensor->supplies);
++	if (ret < 0)
++		return ret;
++
++	sd = &sensor->subdev;
++	v4l2_i2c_subdev_init(sd, client, &sr130pc20_subdev_ops);
++	sensor->subdev.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
++	sd->internal_ops = &sr130pc20_sd_internal_ops;
++
++	sensor->format.code = sr130pc20_formats[0].code;
++	sensor->format.width = SR130PC20_DEFAULT_WIDTH;
++	sensor->format.height = SR130PC20_DEFAULT_HEIGHT;
++
++	sd->entity.function = MEDIA_ENT_F_CAM_SENSOR;
++	sensor->pad.flags = MEDIA_PAD_FL_SOURCE;
++	ret = media_entity_pads_init(&sd->entity, 1, &sensor->pad);
++	if (ret < 0)
++		return ret;
++
++	pm_runtime_no_callbacks(dev);
++	pm_runtime_enable(dev);
++
++	ret = v4l2_async_register_subdev(sd);
++
++	if (ret < 0) {
++		pm_runtime_disable(dev);
++		media_entity_cleanup(&sd->entity);
++	}
++
++	return ret;
++}
++
++static void sr130pc20_remove(struct i2c_client *client)
++{
++	struct v4l2_subdev *sd = i2c_get_clientdata(client);
++
++	pm_runtime_disable(&client->dev);
++	v4l2_async_unregister_subdev(sd);
++	media_entity_cleanup(&sd->entity);
++}
++
++static const struct i2c_device_id sr130pc20_ids[] = {
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, sr130pc20_ids);
++
++#ifdef CONFIG_OF
++static const struct of_device_id sr130pc20_of_match[] = {
++	{ .compatible = "siliconfile,sr130pc20" },
++	{ /* sentinel */ }
++};
++MODULE_DEVICE_TABLE(of, sr130pc20_of_match);
++#endif
++
++static struct i2c_driver sr130pc20_driver = {
++	.driver = {
++		.of_match_table	= of_match_ptr(sr130pc20_of_match),
++		.name		= SR130PC20_DRV_NAME,
++	},
++	.probe		= sr130pc20_probe,
++	.remove		= sr130pc20_remove,
++	.id_table	= sr130pc20_ids,
++};
++
++module_i2c_driver(sr130pc20_driver);
++
++MODULE_DESCRIPTION("SR130PC20 image sensor subdev driver");
++MODULE_LICENSE("GPL v2");

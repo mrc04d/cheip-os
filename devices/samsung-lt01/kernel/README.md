@@ -57,6 +57,11 @@ Patches in this folder (compile-checked 2026-12-08 against v7.1.1-exynos4):
   subdev driver (power, clock, format), adapted from s5k6a3.c plus the
   never-merged 2013 exynos5-is series. Verified: compiles to an ARM
   object. It cannot stream without the FIMC-IS ISP driver.
+- `0003-media-i2c-add-SR130PC20-sensor-driver.patch`: standalone
+  SR130PC20 subdev driver (the confirmed front sensor: power on
+  svdda/svddio, reset and standby GPIOs, extclk, UYVY format).
+  Verified: compiles to an ARM object. Streaming still needs the
+  vendor register tables ported from sr130pc20.c in the vendor kernel.
 
 To deploy, the kernel package must be rebuilt with these patches
 (pmaports kernel APKBUILD with the patches and the device package
