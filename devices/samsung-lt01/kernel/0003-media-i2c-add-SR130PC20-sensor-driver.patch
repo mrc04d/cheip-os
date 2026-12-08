@@ -1,33 +1,3 @@
-diff --git i/drivers/media/i2c/Kconfig w/drivers/media/i2c/Kconfig
-index 8f2ba4121..9222dc519 100644
---- i/drivers/media/i2c/Kconfig
-+++ w/drivers/media/i2c/Kconfig
-@@ -793,6 +793,13 @@ config VIDEO_S5K6A3
- 	  This is a V4L2 sensor driver for Samsung S5K6A3 raw
- 	  camera sensor.
- 
-+config VIDEO_ISX012
-+	tristate "ISX012 sensor support"
-+	help
-+	  This is a V4L2 sensor driver for the ISX012 5 MP camera
-+	  sensor (internal ISP, YUV422 output), the rear camera of
-+	  the Samsung Galaxy Tab 3 8.0.
-+
- config VIDEO_S5KJN1
- 	tristate "Samsung S5KJN1 sensor support"
- 	select V4L2_CCI_I2C
-diff --git i/drivers/media/i2c/Makefile w/drivers/media/i2c/Makefile
-index 90b276a74..3a647ffdc 100644
---- i/drivers/media/i2c/Makefile
-+++ w/drivers/media/i2c/Makefile
-@@ -130,6 +130,7 @@ obj-$(CONFIG_VIDEO_S5C73M3) += s5c73m3/
- obj-$(CONFIG_VIDEO_S5K3M5) += s5k3m5.o
- obj-$(CONFIG_VIDEO_S5K5BAF) += s5k5baf.o
- obj-$(CONFIG_VIDEO_S5K6A3) += s5k6a3.o
-+obj-$(CONFIG_VIDEO_ISX012) += isx012.o
- obj-$(CONFIG_VIDEO_S5KJN1) += s5kjn1.o
- obj-$(CONFIG_VIDEO_SAA6588) += saa6588.o
- obj-$(CONFIG_VIDEO_SAA6752HS) += saa6752hs.o
 diff --git i/drivers/media/i2c/sr130pc20.c w/drivers/media/i2c/sr130pc20.c
 new file mode 100644
 index 000000000..fbfaea01e
