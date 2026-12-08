@@ -8,6 +8,37 @@ The APQ8064-style per-device kernel APKBUILD in
 `devices/samsung-jflte/` is the pattern to follow if a patched kernel
 fork ever becomes necessary here.
 
+## Camera plan (researched 2026-12-08)
+
+Sensors (from the stock system image and vendor kernel):
+- Front: S5K6A3 (1.3 MP). Upstream has `drivers/media/i2c/s5k6a3.c`
+  and the module `s5k6a3.ko` IS shipped for the running kernel.
+- Rear: S5K4E5 (5 MP), driven through Samsung's FIMC-IS ISP
+  (`fimc_is_fw.bin` plus `SlimISP_*.bin` from stock /vendor/firmware).
+  An S5K4E5 subdev driver was posted in 2013 (exynos5-is series) but
+  never merged; there is no mainline FIMC-IS driver either.
+
+Current kernel gaps (checked on the running 7.1.1 system):
+- FIMC and MIPI-CSIS (`exynos4-is`) are NOT built: no capture video
+  nodes exist, only s5p-jpeg/mfc/g2d codecs and s5p-g2d. The pmaports
+  6.10 config had VIDEO_SAMSUNG_EXYNOS4_IS=m / MIPI_CSIS=m / S5K6A3=m,
+  so this may be a config difference in 7.1.1 worth checking upstream.
+- No camera nodes in exynos4212-tab3 DTS: i2c sensor node, regulators,
+  reset GPIOs, CSIS port endpoints are all missing.
+- The Cheip camera app needs a working V4L2 capture pipeline.
+
+Path forward (front camera first):
+1. Kernel config: enable VIDEO_SAMSUNG_EXYNOS4_IS, VIDEO_FIMC,
+   VIDEO_S5P_MIPI_CSIS, VIDEO_S5K6A3 (modules already exist for the
+   sensor) and rebuild the exynos4 kernel.
+2. DTS patch: s5k6a3 on i2c, CSIS0, FIMC-LITE capture; GPIOs and
+   regulators taken from board-grande-camera.c in the vendor kernel
+   (../samsung-lt01-dump).
+3. Verify with v4l2-ctl/yavta that a frame can be captured, then wire
+   the camera app.
+Rear camera needs the FIMC-IS ISP driver and an S5K4E5 driver: a
+separate, much larger project; not achievable with a config change.
+
 Checked from the running system (2026-12-07):
 
 - `CONFIG_EFI_PARTITION=y`, `CONFIG_BLK_DEV_LOOP=m`,
