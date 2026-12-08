@@ -1,0 +1,38 @@
+diff --git i/drivers/media/platform/samsung/exynos4-is/fimc-is-sensor.c w/drivers/media/platform/samsung/exynos4-is/fimc-is-sensor.c
+index 0e5b9fede..ec592e6d7 100644
+--- i/drivers/media/platform/samsung/exynos4-is/fimc-is-sensor.c
++++ w/drivers/media/platform/samsung/exynos4-is/fimc-is-sensor.c
+@@ -13,11 +13,33 @@ static const struct sensor_drv_data s5k6a3_drvdata = {
+ 	.open_timeout	= S5K6A3_OPEN_TIMEOUT,
+ };
+ 
++/* Tab 3 (lt01) sensors: the ISP firmware ABI has no ids of its own for
++ * them, so they borrow the closest known ones. Capture runs through
++ * CSIS + FIMC-LITE, the ISP only owns the I2C bus here.
++ */
++static const struct sensor_drv_data sr130pc20_drvdata = {
++	.id		= FIMC_IS_SENSOR_ID_S5K6A3,
++	.open_timeout	= S5K6A3_OPEN_TIMEOUT,
++};
++
++static const struct sensor_drv_data isx012_drvdata = {
++	.id		= FIMC_IS_SENSOR_ID_S5K4E5,
++	.open_timeout	= S5K6A3_OPEN_TIMEOUT,
++};
++
+ static const struct of_device_id fimc_is_sensor_of_ids[] = {
+ 	{
+ 		.compatible	= "samsung,s5k6a3",
+ 		.data		= &s5k6a3_drvdata,
+ 	},
++	{
++		.compatible	= "siliconfile,sr130pc20",
++		.data		= &sr130pc20_drvdata,
++	},
++	{
++		.compatible	= "samsung,isx012",
++		.data		= &isx012_drvdata,
++	},
+ 	{  }
+ };
+ 
